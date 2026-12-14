@@ -1,6 +1,6 @@
 {
   "egg": {
-    "available": true,
+    "available": false,
     "quantity": 999
   },
   "milk": {
