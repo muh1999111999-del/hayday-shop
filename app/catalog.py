@@ -376,7 +376,7 @@ PRODUCTS = [
     {"id": "saw", "name": "منشار", "emoji": "🪚", "category": "supplies" },
     {"id": "axe", "name": "بلطة", "emoji": "🪓", "category": "supplies" },
     {"id": "shovel", "name": "مجرفة", "emoji": "🥄", "category": "supplies" },
-    {"id": "barn_tools_bundle", "name": "أدوات الحضيرة (89 أداة: 29/30/30)", "emoji": "🏚️", "category": "supplies" },
+    {"id": "barn_tools_bundle", "name": "حزمة أدوات الحضيرة (منشار 29 / بلطة 30 / مجرفة 30 = 89)", "emoji": "🏚️", "category": "supplies" },
 ]
 
 PRODUCT_BY_ID = {product["id"]: product for product in PRODUCTS}
