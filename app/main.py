@@ -74,8 +74,9 @@ def _rate_limited(ip: str) -> bool:
 def read_catalog() -> dict:
     images = product_images()
     return {
-        "shop_name": os.getenv("SHOP_NAME", "مزرعة Hay Day"),
-        "owner_contact": os.getenv("OWNER_CONTACT", ""),
+        "shop_name": os.getenv("SHOP_NAME", "Hay Day Levi"),
+        "owner_contact": os.getenv("OWNER_CONTACT", "@Levi1m"),
+        "contact_type": "telegram",
         "configured": telegram.is_configured(),
         "categories": catalog.CATEGORIES,
         "products": [
@@ -96,6 +97,14 @@ async def create_order(payload: OrderCreate, request: Request) -> dict:
         raise HTTPException(
             status_code=429,
             detail="كثرت الطلبات. انتظر شوي ثم حاول مرة ثانية.",
+        )
+
+    # التحقق من يوزر تيليقرام (@username)
+    contact = payload.contact.strip()
+    if not (contact.startswith("@") and 4 <= len(contact) <= 33 and contact[1:].replace("_","").isalnum()):
+        raise HTTPException(
+            status_code=422,
+            detail="اكتب يوزر التيليقرام بشكل صحيح مثل @username",
         )
 
     # دمج العناصر المتكررة والتحقق من وجودها في الكاتلوج
@@ -120,7 +129,7 @@ async def create_order(payload: OrderCreate, request: Request) -> dict:
     message = telegram.format_order(
         order_id=order_id,
         name=payload.name,
-        contact=payload.contact,
+        contact=contact,
         notes=payload.notes,
         items=lines,
     )
@@ -132,8 +141,25 @@ async def create_order(payload: OrderCreate, request: Request) -> dict:
             detail="استقبال الطلبات غير مفعّل حالياً. تواصل معنا مباشرة.",
         )
 
+    images = product_images()
+    photo_items = [
+        (
+            catalog.PRODUCT_BY_ID[product_id]["emoji"],
+            catalog.PRODUCT_BY_ID[product_id]["name"],
+            quantity,
+            images.get(product_id, ""),
+        )
+        for product_id, quantity in merged.items()
+    ]
+
     try:
+        # أرسل تفاصيل الطلب كنص دائماً، ثم أرفق صور المنتجات (إن وُجدت) بدون كابشن طويل.
         await telegram.send_message(message)
+        if photo_items and any(img for _, _, _, img in photo_items):
+            try:
+                await telegram.send_order_photos(photo_items, caption="")
+            except Exception:
+                logger.exception("Photo send failed for %s (text already sent)", order_id)
     except telegram.TelegramError:
         raise HTTPException(
             status_code=502,

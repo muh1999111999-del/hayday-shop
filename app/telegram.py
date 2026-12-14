@@ -46,11 +46,19 @@ def format_order(
 ) -> str:
     """تجهيز نص الرسالة. items = [(emoji, اسم المنتج, الكمية)]."""
     total_pieces = sum(quantity for _, _, quantity in items)
+    contact_clean = contact.strip()
+    contact_line = html.escape(contact_clean)
+    # جعل يوزر التيليقرام رابطاً قابل للضغط
+    if contact_clean.startswith("@") and len(contact_clean) > 1:
+        uname = contact_clean[1:]
+        contact_line = '<a href="https://t.me/{}">{}</a>'.format(
+            html.escape(uname), html.escape(contact_clean)
+        )
     lines = [
         "🛒 <b>طلب جديد</b> — <code>{}</code>".format(html.escape(order_id)),
         "",
         "👤 الاسم: {}".format(html.escape(name)),
-        "📞 التواصل: {}".format(html.escape(contact)),
+        "💬 تيليقرام: {}".format(contact_line),
     ]
     if notes:
         lines.append("📝 ملاحظات: {}".format(html.escape(notes)))
@@ -107,3 +115,79 @@ async def send_message(text: str) -> None:
             response.text[:500],
         )
         raise TelegramError
+
+
+def _public_base() -> str:
+    base = (os.getenv("PUBLIC_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+    return base
+
+
+async def send_order_photos(
+    items: list[tuple[str, str, int, str]],
+    caption: str = "",
+) -> None:
+    """إرسال صور المنتجات المطلوبة كبوم صور. items = [(emoji, name, qty, image_path)]."""
+    if os.getenv("TELEGRAM_MOCK", "") == "1":
+        logger.info("TELEGRAM_MOCK photos: %s", [n for _, n, _, _ in items])
+        return
+
+    token, chat_id = _config()
+    if not token or not chat_id:
+        raise TelegramNotConfigured
+
+    base = _public_base()
+    if not base:
+        return  # لا يوجد عنوان عام معروف — نتجاوز الصور بصمت
+
+    # جهّز قائمة الوسائط (صور عامة فقط)
+    media: list[dict[str, str]] = []
+    for emoji, name, qty, image_path in items:
+        if not image_path:
+            continue
+        photo_url = image_path if image_path.startswith("http") else (base + image_path)
+        # تيليقرام يقبل JPG/PNG/WEBP عبر URL
+        item = {"type": "photo", "media": photo_url, "caption": f"{emoji} {name} × {qty}"}
+        media.append(item)
+
+    if not media:
+        return
+
+    api_base = os.getenv("TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/")
+
+    # أضف الكابشن الكامل على أول صورة فقط إن وُجد
+    if caption:
+        media[0]["caption"] = caption
+        media[0]["parse_mode"] = "HTML"
+
+    # تيليقرام يسمح حتى 10 عناصر لكل مجموعة
+    chunks = [media[i:i + 10] for i in range(0, len(media), 10)]
+    async with httpx.AsyncClient(timeout=30) as client:
+        for idx, chunk in enumerate(chunks):
+            # الكابشن الكامل على أول مجموعة فقط
+            if idx > 0 and caption:
+                # أزل الكابشن الكبير عن المجموعات التالية
+                for m in chunk:
+                    m.pop("parse_mode", None)
+            try:
+                if len(chunk) == 1:
+                    one = chunk[0]
+                    payload = {
+                        "chat_id": chat_id,
+                        "photo": one["media"],
+                        "caption": one.get("caption", ""),
+                    }
+                    if one.get("parse_mode"):
+                        payload["parse_mode"] = one["parse_mode"]
+                    resp = await client.post(f"{api_base}/bot{token}/sendPhoto", json=payload)
+                else:
+                    resp = await client.post(
+                        f"{api_base}/bot{token}/sendMediaGroup",
+                        json={"chat_id": chat_id, "media": chunk},
+                    )
+            except httpx.HTTPError as exc:
+                logger.error("Telegram photo send failed: %s", exc)
+                return  # لا نفشل الطلب بسبب الصور
+
+            if resp.status_code != 200:
+                logger.error("Telegram photo rejected (%s): %s", resp.status_code, resp.text[:500])
+                return

@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 CANDIDATES: dict[str, list[str]] = {
+    # منتجات الحيوانات
+    "egg": ["Egg"],
+    "milk": ["Milk"],
+    "bacon": ["Bacon"],
+    "goat_milk": ["Goat Milk"],
     # ألبان وسكر
     "cream": ["Cream"],
     "butter": ["Butter"],

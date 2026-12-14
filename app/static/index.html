@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>مزرعة Hay Day — كاتلوج وطلب</title>
+  <title>Hay Day Levi — كاتلوج وطلب</title>
   <meta name="theme-color" content="#2f6b3a">
   <link rel="stylesheet" href="/static/styles.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚜</text></svg>">
@@ -14,8 +14,8 @@
       <div class="brand">
         <span class="brand-emoji" aria-hidden="true">🚜</span>
         <div class="brand-text">
-          <h1 id="shopName">مزرعة Hay Day</h1>
-          <p class="brand-sub">منتجات مصنّعة من آلات المزرعة — اطلب بالكمية</p>
+          <h1 id="shopName">Hay Day Levi</h1>
+          <p class="brand-sub">منتجات مزرعة Hay Day — اطلب بالكمية وتواصل تيليقرام</p>
         </div>
       </div>
       <div class="header-actions">
@@ -103,8 +103,9 @@
         <input id="customerName" maxlength="100" required placeholder="اسمك أو اسم المزرعة">
       </label>
       <label class="field">
-        <span class="label">وسيلة التواصل <em>*</em></span>
-        <input id="customerContact" maxlength="150" required dir="auto" placeholder="رقم واتساب / تيليقرام / Supercell ID">
+        <span class="label">يوزر التيليقرام <em>*</em></span>
+        <input id="customerContact" maxlength="33" required dir="ltr" inputmode="text" pattern="@[A-Za-z0-9_]{3,32}" placeholder="@username">
+        <small class="muted">اكتب يوزرك في تيليقرام فقط (مثال: @Levi1m) — لا واتساب ولا Supercell ID.</small>
       </label>
       <label class="field">
         <span class="label">ملاحظات (اختياري)</span>

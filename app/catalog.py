@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 CATEGORIES = [
+    {"id": "animals", "name": "منتجات الحيوانات", "emoji": "🥚"},
     {"id": "dairy", "name": "ألبان وسكر", "emoji": "🧈"},
     {"id": "bakery", "name": "مخبوزات", "emoji": "🍞"},
     {"id": "cakes", "name": "كيك وفطائر", "emoji": "🍰"},
@@ -24,7 +25,12 @@ CATEGORIES = [
 ]
 
 PRODUCTS = [
-    # ------------------------------ ألبان وسكر ------------------------------
+    # ----------------------------- منتجات الحيوانات -----------------------------
+    {"id": "egg", "name": "بيض", "emoji": "🥚", "category": "animals"},
+    {"id": "milk", "name": "حليب بقري", "emoji": "🥛", "category": "animals"},
+    {"id": "bacon", "name": "لحم مقدد", "emoji": "🥓", "category": "animals"},
+    {"id": "goat_milk", "name": "حليب ماعز", "emoji": "🐐", "category": "animals"},
+# ------------------------------ ألبان وسكر ------------------------------
     {"id": "cream", "name": "كريمة", "emoji": "🍶", "category": "dairy"},
     {"id": "butter", "name": "زبدة", "emoji": "🧈", "category": "dairy"},
     {"id": "cheese", "name": "جبن", "emoji": "🧀", "category": "dairy"},

@@ -12,7 +12,7 @@ const state = {
   cart: loadCart(),
   drafts: new Map(),
   configured: true,
-  shopName: "مزرعة Hay Day",
+  shopName: "Hay Day Levi",
   submitting: false,
 };
 
@@ -429,8 +429,9 @@ async function submitOrder(event) {
     els.customerName.focus();
     return;
   }
-  if (contact.length < 3) {
-    showFormError("اكتب وسيلة تواصل صحيحة.");
+  const tgOk = /^@[A-Za-z0-9_]{3,32}$/.test(contact);
+  if (!tgOk) {
+    showFormError("اكتب يوزر التيليقرام بشكل صحيح مثل @username (حروف/أرقام/شرطة سفلية).");
     els.customerContact.focus();
     return;
   }
