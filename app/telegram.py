@@ -72,7 +72,7 @@ def format_order(
     lines += [
         "",
         "──────────",
-        "🔢 إجمالي القطع: {}".format(total_pieces),
+        "🔢 إجمالي الحزم: {}".format(total_pieces),
         "🕒 {}".format(
             datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         ),

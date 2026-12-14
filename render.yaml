@@ -12,3 +12,11 @@ services:
         sync: false
       - key: SHOP_NAME
         value: مزرعة Hay Day
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: STOCK_REPO
+        value: muh1999111999-del/hayday-shop
+      - key: STOCK_GITHUB_PATH
+        value: app/stock.json
+      - key: STOCK_GITHUB_TOKEN
+        sync: false

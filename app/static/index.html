@@ -23,6 +23,10 @@
           <span aria-hidden="true">🔍</span>
           <input id="searchInput" type="search" placeholder="ابحث عن منتج..." autocomplete="off">
         </label>
+        <button id="adminButton" class="cart-button" type="button" aria-label="إدارة المتجر">
+          <span aria-hidden="true">⚙️</span>
+          <span>الإدارة</span>
+        </button>
         <button id="cartButton" class="cart-button" type="button" aria-label="السلة">
           <span aria-hidden="true">🧺</span>
           <span>السلة</span>
@@ -119,6 +123,28 @@
       <button id="submitOrder" class="primary-button" type="submit">تأكيد وإرسال</button>
       <p id="formError" class="form-error" hidden></p>
     </form>
+  </div>
+
+  <!-- لوحة الإدارة -->
+  <div id="adminOverlay" class="overlay" hidden></div>
+  <div id="adminModal" class="modal admin-modal" role="dialog" aria-modal="true" aria-labelledby="adminTitle" hidden>
+    <div class="modal-head">
+      <h2 id="adminTitle">إدارة المتجر</h2>
+      <button id="closeAdmin" class="icon-button" type="button" aria-label="إغلاق">×</button>
+    </div>
+    <form id="adminLoginForm" class="order-form">
+      <label class="field">
+        <span class="label">كلمة مرور الإدارة</span>
+        <input id="adminPassword" type="password" maxlength="100" required placeholder="أدخل كلمة المرور">
+      </label>
+      <button class="primary-button" type="submit">تسجيل الدخول</button>
+      <p id="adminError" class="form-error" hidden></p>
+    </form>
+    <div id="adminPanel" hidden>
+      <p class="muted">حدّث المتوفر وعدد المجموعات لكل منتج. الكمية هي عدد المجموعات (10 أو 1000 حسب المنتج).</p>
+      <div id="adminList" class="admin-list"></div>
+      <button id="saveAdmin" class="primary-button" type="button">حفظ التغييرات</button>
+    </div>
   </div>
 
   <!-- شاشة النجاح -->

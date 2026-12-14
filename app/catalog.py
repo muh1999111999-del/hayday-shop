@@ -28,6 +28,7 @@ PRODUCTS = [
     {"id": "milk", "name": "حليب بقري", "emoji": "🥛", "category": "animals" },
     {"id": "bacon", "name": "لحم مقدد", "emoji": "🥓", "category": "animals" },
     {"id": "goat_milk", "name": "حليب ماعز", "emoji": "🐐", "category": "animals" },
+    {"id": "wool", "name": "صوف", "emoji": "🐑", "category": "animals" },
     # ------------------------------ ألبان وسكر ------------------------------
     {"id": "cream", "name": "كريمة", "emoji": "🍶", "category": "dairy" },
     {"id": "butter", "name": "زبدة", "emoji": "🧈", "category": "dairy" },
@@ -376,8 +377,24 @@ PRODUCTS = [
     {"id": "saw", "name": "منشار", "emoji": "🪚", "category": "supplies" },
     {"id": "axe", "name": "بلطة", "emoji": "🪓", "category": "supplies" },
     {"id": "shovel", "name": "مجرفة", "emoji": "🥄", "category": "supplies" },
+    {"id": "pickaxe", "name": "فأس", "emoji": "⛏️", "category": "supplies" },
     {"id": "barn_tools_bundle", "name": "حزمة ادوات حضيرة 29/30/30", "emoji": "🏚️", "category": "supplies" },
 ]
+
+BULK_1000_IDS = {
+    "egg",
+    "milk",
+    "bacon",
+    "goat_milk",
+    "wool",
+    "saw",
+    "axe",
+    "shovel",
+    "pickaxe",
+}
+
+DEFAULT_PACK_SIZE = 10
+BULK_PACK_SIZE = 1000
 
 PRODUCT_BY_ID = {product["id"]: product for product in PRODUCTS}
 

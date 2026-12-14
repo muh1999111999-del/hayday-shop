@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import catalog, telegram
+from . import catalog, stock, telegram
 from .models import OrderCreate
 
 logging.basicConfig(
@@ -27,6 +27,9 @@ STATIC_DIR = BASE_DIR / "static"
 IMAGES_MANIFEST = STATIC_DIR / "images" / "products" / "manifest.json"
 
 app = FastAPI(title="Hay Day Shop", docs_url=None, redoc_url=None)
+
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "levi-admin").strip()
+_admin_token: str | None = None
 
 _image_cache: tuple[float, dict[str, str]] | None = None
 
@@ -73,17 +76,85 @@ def _rate_limited(ip: str) -> bool:
 @app.get("/api/catalog")
 def read_catalog() -> dict:
     images = product_images()
+    stock_data = stock.load()
+    products = []
+    for product in catalog.PRODUCTS:
+        product_id = product["id"]
+        pack_size = (
+            catalog.BULK_PACK_SIZE
+            if product_id in catalog.BULK_1000_IDS
+            else catalog.DEFAULT_PACK_SIZE
+        )
+        item_stock = stock_data.get(
+            product_id, {"available": True, "quantity": 999}
+        )
+        available = bool(item_stock["available"]) and item_stock["quantity"] > 0
+        products.append(
+            {
+                **product,
+                "image": images.get(product_id, ""),
+                "pack_size": pack_size,
+                "available": available,
+                "stock": item_stock["quantity"],
+            }
+        )
     return {
         "shop_name": os.getenv("SHOP_NAME", "Hay Day Levi"),
         "owner_contact": os.getenv("OWNER_CONTACT", "@Levi1m"),
         "contact_type": "telegram",
         "configured": telegram.is_configured(),
         "categories": catalog.CATEGORIES,
-        "products": [
-            {**product, "image": images.get(product["id"], "")}
-            for product in catalog.PRODUCTS
-        ],
+        "products": products,
     }
+
+
+def _require_admin(request: Request) -> None:
+    global _admin_token
+    if not ADMIN_PASSWORD:
+        raise HTTPException(status_code=503, detail="كلمة مرور الإدارة غير مضبوطة")
+    auth = request.headers.get("authorization", "")
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not _admin_token or not secrets.compare_digest(token, _admin_token):
+        raise HTTPException(status_code=401, detail="غير مصرح")
+
+
+@app.post("/api/admin/login")
+async def admin_login(payload: dict) -> dict:
+    global _admin_token
+    password = str(payload.get("password", "")).strip()
+    if not secrets.compare_digest(password, ADMIN_PASSWORD):
+        raise HTTPException(status_code=401, detail="كلمة المرور غير صحيحة")
+    _admin_token = secrets.token_urlsafe(24)
+    return {"token": _admin_token}
+
+
+@app.get("/api/admin/stock")
+def admin_read_stock(request: Request) -> dict:
+    _require_admin(request)
+    return {"stock": stock.load()}
+
+
+@app.post("/api/admin/stock")
+async def admin_update_stock(payload: dict, request: Request) -> dict:
+    _require_admin(request)
+    items = payload.get("items")
+    if not isinstance(items, list):
+        raise HTTPException(status_code=422, detail="صيغة البيانات غير صحيحة")
+    clean: list[dict] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        entry: dict = {"id": str(item.get("id", "")).strip()}
+        if "available" in item:
+            entry["available"] = item["available"]
+        if "quantity" in item:
+            entry["quantity"] = item["quantity"]
+        clean.append(entry)
+    try:
+        return {"stock": stock.update(clean)}
+    except RuntimeError as exc:
+        logger.error("Stock update failed: %s", exc)
+        raise HTTPException(status_code=502, detail="تعذّر حفظ التغييرات. حاول مرة ثانية.")
 
 
 @app.post("/api/orders")
@@ -107,7 +178,7 @@ async def create_order(payload: OrderCreate, request: Request) -> dict:
             detail="اكتب يوزر التيليقرام بشكل صحيح مثل @username",
         )
 
-    # دمج العناصر المتكررة والتحقق من وجودها في الكاتلوج
+    # دمج العناصر المتكررة والتحقق من وجودها في الكاتلوج والمتوفر
     merged: dict[str, int] = {}
     for item in payload.items:
         if item.id not in catalog.PRODUCT_BY_ID:
@@ -117,15 +188,34 @@ async def create_order(payload: OrderCreate, request: Request) -> dict:
             )
         merged[item.id] = min(999, merged.get(item.id, 0) + item.quantity)
 
+    stock_data = stock.load()
+    for product_id, quantity in merged.items():
+        item_stock = stock_data.get(product_id, {"available": True, "quantity": 999})
+        name = catalog.PRODUCT_BY_ID[product_id]["name"]
+        if not item_stock["available"] or item_stock["quantity"] <= 0:
+            raise HTTPException(status_code=422, detail=f"غير متوفر حالياً: {name}")
+        if quantity > item_stock["quantity"]:
+            raise HTTPException(
+                status_code=422,
+                detail=f"الكمية المطلوبة من {name} أكبر من المتوفر ({item_stock['quantity']} مجموعة)",
+            )
+
     order_id = "HD-" + secrets.token_hex(3).upper()
-    lines = [
-        (
-            catalog.PRODUCT_BY_ID[product_id]["emoji"],
-            catalog.PRODUCT_BY_ID[product_id]["name"],
-            quantity,
+    lines = []
+    for product_id, quantity in merged.items():
+        product = catalog.PRODUCT_BY_ID[product_id]
+        pack_size = (
+            catalog.BULK_PACK_SIZE
+            if product_id in catalog.BULK_1000_IDS
+            else catalog.DEFAULT_PACK_SIZE
         )
-        for product_id, quantity in merged.items()
-    ]
+        lines.append(
+            (
+                product["emoji"],
+                f"{product['name']} (حزمة {pack_size})",
+                quantity,
+            )
+        )
     message = telegram.format_order(
         order_id=order_id,
         name=payload.name,

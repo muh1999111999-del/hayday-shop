@@ -14,11 +14,22 @@ const state = {
   configured: true,
   shopName: "Hay Day Levi",
   submitting: false,
+  adminToken: "",
 };
 
 const els = {
   shopName: document.getElementById("shopName"),
   searchInput: document.getElementById("searchInput"),
+  adminButton: document.getElementById("adminButton"),
+  adminOverlay: document.getElementById("adminOverlay"),
+  adminModal: document.getElementById("adminModal"),
+  closeAdmin: document.getElementById("closeAdmin"),
+  adminLoginForm: document.getElementById("adminLoginForm"),
+  adminPassword: document.getElementById("adminPassword"),
+  adminError: document.getElementById("adminError"),
+  adminPanel: document.getElementById("adminPanel"),
+  adminList: document.getElementById("adminList"),
+  saveAdmin: document.getElementById("saveAdmin"),
   cartButton: document.getElementById("cartButton"),
   cartCount: document.getElementById("cartCount"),
   configBanner: document.getElementById("configBanner"),
@@ -114,18 +125,29 @@ function toast(message) {
   }, 2600);
 }
 
-function clampQty(value) {
+function maxQty(product) {
+  if (!product || product.available === false) return 1;
+  return Math.max(1, Math.min(999, Number(product.stock) || 999));
+}
+
+function clampQty(value, product) {
   const number = Math.round(Number(value));
   if (!Number.isFinite(number)) return 1;
-  return Math.max(1, Math.min(999, number));
+  return Math.max(1, Math.min(maxQty(product), number));
 }
 
 function draftFor(id) {
-  return state.drafts.get(id) || 1;
+  const product = state.productById.get(id);
+  const stored = state.drafts.get(id) || 1;
+  return Math.min(stored, maxQty(product));
 }
 
 function setDraft(id, value) {
-  state.drafts.set(id, clampQty(value));
+  state.drafts.set(id, clampQty(value, state.productById.get(id)));
+}
+
+function packLabel(product) {
+  return `حزمة ${product.pack_size || 10}`;
 }
 
 /* ---------------- Rendering ---------------- */
@@ -221,6 +243,10 @@ function buildCard(product) {
     const badge = el("span", "badge-in-cart", `بـالسلة: ${inCart}`);
     card.append(badge);
   }
+  if (!product.available) {
+    card.classList.add("out-of-stock");
+    card.append(el("span", "badge-unavailable", "غير متوفر"));
+  }
 
   const top = el("div", "card-top");
   top.append(
@@ -229,7 +255,16 @@ function buildCard(product) {
       const info = el("div", null);
       info.append(
         el("div", "card-name", product.name),
-        el("div", "card-cat", state.categoryById.get(product.category)?.name || "")
+        el(
+          "div",
+          "card-cat",
+          `${state.categoryById.get(product.category)?.name || ""} · ${packLabel(product)}`
+        ),
+        el(
+          "div",
+          "card-stock",
+          product.available ? `المتوفر: ${product.stock} حزمة` : "الكمية غير متوفرة حالياً"
+        )
       );
       return info;
     })()
@@ -252,33 +287,40 @@ function buildCard(product) {
   plus.setAttribute("aria-label", "زيادة العدد");
 
   minus.addEventListener("click", () => {
-    const next = clampQty(draftFor(product.id) - 1);
+    const next = clampQty(draftFor(product.id) - 1, product);
     setDraft(product.id, next);
     input.value = String(next);
   });
   plus.addEventListener("click", () => {
-    const next = clampQty(draftFor(product.id) + 1);
+    const next = clampQty(draftFor(product.id) + 1, product);
     setDraft(product.id, next);
     input.value = String(next);
   });
   input.addEventListener("change", () => {
-    const next = clampQty(input.value);
+    const next = clampQty(input.value, product);
     setDraft(product.id, next);
     input.value = String(next);
   });
 
   stepper.append(minus, input, plus);
 
-  const add = el("button", "add-button", "أضف");
+  const add = el("button", "add-button", product.available ? "أضف" : "غير متوفر");
   add.type = "button";
+  add.disabled = !product.available;
   add.addEventListener("click", () => {
+    if (!product.available) return;
+    const inCartNow = state.cart[product.id] || 0;
     const qty = draftFor(product.id);
-    state.cart[product.id] = Math.min(999, (state.cart[product.id] || 0) + qty);
+    if (inCartNow + qty > product.stock) {
+      toast(`المتوفر من ${product.name} فقط ${product.stock} حزمة`);
+      return;
+    }
+    state.cart[product.id] = inCartNow + qty;
     saveCart();
     updateCartBadge();
     renderProducts();
     renderCart();
-    toast(`أضفت ${product.name} × ${qty}`);
+    toast(`أضفت ${product.name} × ${qty} ${packLabel(product)}`);
   });
 
   controls.append(stepper, add);
@@ -313,7 +355,7 @@ function renderCart() {
       el(
         "div",
         "cart-row-price",
-        state.categoryById.get(product.category)?.name || ""
+        `${packLabel(product)} · ${state.categoryById.get(product.category)?.name || ""}`
       )
     );
 
@@ -329,7 +371,7 @@ function renderCart() {
     plus.type = "button";
 
     const setQty = (value) => {
-      const next = clampQty(value);
+      const next = clampQty(value, product);
       state.cart[id] = next;
       saveCart();
       updateCartBadge();
@@ -362,7 +404,7 @@ function renderCart() {
   els.cartSummaryText.textContent =
     count === 0
       ? "السلة فاضية"
-      : `${linesCount} عنصر · ${count} قطعة`;
+      : `${linesCount} عنصر · ${count} حزمة`;
   els.clearCart.hidden = linesCount === 0;
 }
 
@@ -396,7 +438,7 @@ function openCheckout() {
   closeCart();
   const lines = cartLines();
   const pieces = totalPieces();
-  els.orderPreview.textContent = `${lines.length} عنصر · ${pieces} قطعة`;
+  els.orderPreview.textContent = `${lines.length} عنصر · ${pieces} حزمة`;
   els.formError.hidden = true;
   els.checkoutOverlay.hidden = false;
   els.checkoutModal.hidden = false;
@@ -504,42 +546,178 @@ async function copyOrderId() {
   }
 }
 
+/* ---------------- Admin ---------------- */
+
+function openAdmin() {
+  els.adminOverlay.hidden = false;
+  els.adminModal.hidden = false;
+  els.adminError.hidden = true;
+  document.body.style.overflow = "hidden";
+  if (state.adminToken) showAdminPanel();
+  else {
+    els.adminLoginForm.hidden = false;
+    els.adminPanel.hidden = true;
+    els.adminPassword.focus();
+  }
+}
+
+function closeAdmin() {
+  els.adminOverlay.hidden = true;
+  els.adminModal.hidden = true;
+  document.body.style.overflow = "";
+  els.adminButton.focus();
+}
+
+function showAdminPanel() {
+  els.adminLoginForm.hidden = true;
+  els.adminPanel.hidden = false;
+  renderAdminList();
+}
+
+function renderAdminList() {
+  els.adminList.replaceChildren();
+  for (const product of state.products) {
+    const row = el("div", "admin-row");
+
+    const name = el("div", null);
+    name.append(
+      el("div", "admin-row-name", product.name),
+      el("div", "admin-row-pack", packLabel(product))
+    );
+
+    const availableLabel = el("label", null, "متوفر");
+    const available = el("input");
+    available.type = "checkbox";
+    available.checked = Boolean(product.available);
+    available.dataset.field = "available";
+    available.dataset.id = product.id;
+
+    const qty = el("input");
+    qty.type = "number";
+    qty.min = "0";
+    qty.max = "999999";
+    qty.value = String(product.stock || 0);
+    qty.dataset.field = "quantity";
+    qty.dataset.id = product.id;
+
+    row.append(name, availableLabel, qty);
+    availableLabel.append(available);
+    els.adminList.append(row);
+  }
+}
+
+async function adminLogin(event) {
+  event.preventDefault();
+  els.adminError.hidden = true;
+  const password = els.adminPassword.value.trim();
+  if (!password) return;
+  try {
+    const response = await fetch("/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      els.adminError.textContent = data.detail || "كلمة المرور غير صحيحة";
+      els.adminError.hidden = false;
+      return;
+    }
+    state.adminToken = data.token || "";
+    els.adminPassword.value = "";
+    showAdminPanel();
+    toast("تم تسجيل الدخول للإدارة");
+  } catch {
+    els.adminError.textContent = "تعذّر الاتصال بالخادم. حاول مرة ثانية.";
+    els.adminError.hidden = false;
+  }
+}
+
+async function saveAdmin() {
+  const items = [];
+  for (const input of els.adminList.querySelectorAll("input[data-id]")) {
+    const entry = items.find((x) => x.id === input.dataset.id) || {
+      id: input.dataset.id,
+    };
+    if (!items.includes(entry)) items.push(entry);
+    if (input.dataset.field === "available") entry.available = input.checked;
+    else entry.quantity = Number(input.value);
+  }
+
+  els.saveAdmin.disabled = true;
+  els.saveAdmin.textContent = "جاري الحفظ...";
+  try {
+    const response = await fetch("/api/admin/stock", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${state.adminToken}`,
+      },
+      body: JSON.stringify({ items }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      toast(data.detail || "تعذّر حفظ التغييرات");
+      return;
+    }
+    await refreshCatalog();
+    toast("تم حفظ التغييرات");
+  } catch {
+    toast("تعذّر الاتصال بالخادم. حاول مرة ثانية.");
+  } finally {
+    els.saveAdmin.disabled = false;
+    els.saveAdmin.textContent = "حفظ التغييرات";
+  }
+}
+
 /* ---------------- Init ---------------- */
+
+function pruneCart() {
+  let changed = false;
+  for (const id of Object.keys(state.cart)) {
+    const product = state.productById.get(id);
+    const limit = product ? Math.min(999, Number(product.stock) || 0) : 0;
+    if (!product || !product.available || limit <= 0) {
+      delete state.cart[id];
+      changed = true;
+    } else if (state.cart[id] > limit) {
+      state.cart[id] = limit;
+      changed = true;
+    }
+  }
+  if (changed) saveCart();
+}
+
+async function refreshCatalog() {
+  const response = await fetch("/api/catalog");
+  if (!response.ok) throw new Error("catalog failed");
+  const data = await response.json();
+
+  state.categories = data.categories || [];
+  state.products = data.products || [];
+  state.configured = Boolean(data.configured);
+  state.shopName = data.shop_name || state.shopName;
+
+  state.productById = new Map(state.products.map((p) => [p.id, p]));
+  state.categoryById = new Map(state.categories.map((c) => [c.id, c]));
+
+  els.shopName.textContent = state.shopName;
+  document.title = `${state.shopName} — كاتلوج وطلب`;
+  els.productCount.textContent = String(state.products.length);
+  els.categoryCount.textContent = String(state.categories.length);
+  els.configBanner.hidden = state.configured;
+
+  pruneCart();
+  renderChips();
+  renderProducts();
+  renderCart();
+  updateCartBadge();
+  if (!els.adminPanel.hidden) renderAdminList();
+}
 
 async function init() {
   try {
-    const response = await fetch("/api/catalog");
-    if (!response.ok) throw new Error("catalog failed");
-    const data = await response.json();
-
-    state.categories = data.categories || [];
-    state.products = data.products || [];
-    state.configured = Boolean(data.configured);
-    state.shopName = data.shop_name || state.shopName;
-
-    state.productById = new Map(state.products.map((p) => [p.id, p]));
-    state.categoryById = new Map(state.categories.map((c) => [c.id, c]));
-
-    els.shopName.textContent = state.shopName;
-    document.title = `${state.shopName} — كاتلوج وطلب`;
-    els.productCount.textContent = String(state.products.length);
-    els.categoryCount.textContent = String(state.categories.length);
-    els.configBanner.hidden = state.configured;
-
-    // احذف من السلة أي عنصر ما عاد موجود في الكاتلوج
-    let cartChanged = false;
-    for (const id of Object.keys(state.cart)) {
-      if (!state.productById.has(id)) {
-        delete state.cart[id];
-        cartChanged = true;
-      }
-    }
-    if (cartChanged) saveCart();
-
-    renderChips();
-    renderProducts();
-    renderCart();
-    updateCartBadge();
+    await refreshCatalog();
   } catch {
     els.emptyState.hidden = false;
     els.emptyState.querySelector("p").textContent =
@@ -558,6 +736,11 @@ els.searchInput.addEventListener("input", () => {
 els.cartButton.addEventListener("click", openCart);
 els.closeCart.addEventListener("click", closeCart);
 els.cartOverlay.addEventListener("click", closeCart);
+els.adminButton.addEventListener("click", openAdmin);
+els.closeAdmin.addEventListener("click", closeAdmin);
+els.adminOverlay.addEventListener("click", closeAdmin);
+els.adminLoginForm.addEventListener("submit", adminLogin);
+els.saveAdmin.addEventListener("click", saveAdmin);
 
 els.clearCart.addEventListener("click", () => {
   state.cart = {};
@@ -581,6 +764,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   if (!els.successModal.hidden) closeSuccess();
   else if (!els.checkoutModal.hidden) closeCheckout();
+  else if (!els.adminModal.hidden) closeAdmin();
   else if (els.cartDrawer.classList.contains("open")) closeCart();
 });
 
