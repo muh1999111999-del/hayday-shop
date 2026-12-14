@@ -68,7 +68,7 @@ def _normalize(raw: object) -> dict[str, dict]:
 
 def _read_local() -> dict[str, dict]:
     try:
-        return _normalize(json.loads(STOCK_FILE.read_text(encoding="utf-8")))
+        return _normalize(json.loads(STOCK_FILE.read_text(encoding="utf-8-sig")))
     except (OSError, ValueError):
         return _defaults()
 
@@ -101,7 +101,7 @@ def _github_get() -> tuple[dict[str, dict], str | None]:
         )
 
     payload = response.json()
-    content = base64.b64decode(payload.get("content", "")).decode("utf-8")
+    content = base64.b64decode(payload.get("content", "")).decode("utf-8-sig")
     return _normalize(json.loads(content)), payload.get("sha")
 
 
